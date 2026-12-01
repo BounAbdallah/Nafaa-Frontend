@@ -22,17 +22,11 @@ const ALL_NAV = [
   { path: '/dashboard',       icon: LayoutDashboard, label: 'Tableau de bord',     module: 'dashboard' },
   { path: '/pos',             icon: Monitor,         label: 'Point de Vente',      module: 'pos' },
 
-  { type: 'header',           label: 'Commerce & CRM', module: 'orders', icon: ShoppingCart },
-  { path: '/orders',          icon: ShoppingCart,    label: 'Commandes Ventes',    module: 'orders' },
-  { path: '/customers',       icon: Users,           label: 'Clients',             module: 'customers' },
+  { path: '/crm',             icon: Users,           label: 'CRM',                 modules: ['orders', 'customers'] },
 
-  { type: 'header',           label: 'Catalogue & Stock', module: 'products', icon: Package },
-  { path: '/products',        icon: Package,         label: 'Produits & Services', module: 'products' },
-  { path: '/products/categories', icon: Layers,      label: 'Catégories',          module: 'products' },
+  { path: '/stock',           icon: Package,         label: 'Stock',               module: 'products' },
 
-  { type: 'header',           label: 'Approvisionnement', module: 'suppliers', icon: Truck },
-  { path: '/suppliers',       icon: Truck,           label: 'Fournisseurs',        module: 'suppliers' },
-  { path: '/purchase-orders', icon: ShoppingCart,    label: 'Cmd. Fournisseurs',   module: 'purchase-orders' },
+  { path: '/approvisionnement', icon: Truck,         label: 'Approvisionnement',   modules: ['suppliers', 'purchase-orders'] },
 
   { type: 'header',           label: 'Production (BOM)', module: 'production', icon: Activity },
   { path: '/production',      icon: Activity,        label: 'Fabrications',        module: 'production' },
@@ -180,6 +174,8 @@ export default function DashboardLayout() {
       // Items gardés par une fonctionnalité (ex: Comptabilité)
       if (item.feature === 'accounting') return canSeeAccounting
       if (item.type === 'header') return canAccessModule(user, item.module)
+      // Item regroupant plusieurs modules (ex: CRM) : visible si au moins un est accessible
+      if (item.modules) return item.modules.some(m => canAccessModule(user, m))
       return canAccessModule(user, item.module)
     })
     .filter(item => !item.roles || item.roles.includes(role))

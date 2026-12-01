@@ -40,22 +40,20 @@ const AdminProfilePage = lazy(() => import('@/pages/admin/AdminProfilePage'))
 const TrashPage = lazy(() => import('@/pages/admin/TrashPage'))
 const AmbassadorDashboard = lazy(() => import('@/pages/ambassador/AmbassadorDashboard'))
 
-const ProductsPage = lazy(() => import('@/pages/products/ProductsPage'))
-const CategoriesPage = lazy(() => import('@/pages/products/CategoriesPage'))
+const StockPage = lazy(() => import('@/pages/stock/StockPage'))
+const InventoryDetailPage = lazy(() => import('@/pages/inventory/InventoryDetailPage'))
 const ProductDetailPage = lazy(() => import('@/pages/products/ProductDetailPage'))
 const TrashedProductsPage = lazy(() => import('@/pages/products/TrashedProductsPage'))
-const CustomersPage = lazy(() => import('@/pages/customers/CustomersPage'))
 const CustomerDetailPage = lazy(() => import('@/pages/customers/CustomerDetailPage'))
 const DebtorsPage = lazy(() => import('@/pages/customers/DebtorsPage'))
-const SuppliersPage = lazy(() => import('@/pages/suppliers/SuppliersPage'))
+const SupplyPage = lazy(() => import('@/pages/supply/SupplyPage'))
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'))
 const SubscriptionPage = lazy(() => import('@/pages/settings/SubscriptionPage'))
 const SupplierDetailPage = lazy(() => import('@/pages/suppliers/SupplierDetailPage'))
-const PurchaseOrdersPage = lazy(() => import('@/pages/suppliers/PurchaseOrdersPage'))
 const PurchaseOrderDetailPage = lazy(() => import('@/pages/suppliers/PurchaseOrderDetailPage'))
 const ExpensesPage = lazy(() => import('@/pages/expenses/ExpensesPage'))
 const POSPage = lazy(() => import('@/pages/pos/POSPage'))
-const OrdersPage = lazy(() => import('@/pages/orders/OrdersPage'))
+const CrmPage = lazy(() => import('@/pages/crm/CrmPage'))
 const ReportsPage = lazy(() => import('@/pages/reports/ReportsPage'))
 const AccountingPage = lazy(() => import('@/pages/accounting/AccountingLayout'))
 const BomsPage = lazy(() => import('@/pages/production/BomsPage'))
@@ -220,20 +218,24 @@ export default function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/team"      element={<TeamManagement />} />
         <Route path="/team/:id"  element={<TeamMemberDetailPage />} />
-        <Route path="/products"        element={<ModuleRoute module="products"><ProductsPage /></ModuleRoute>} />
-        <Route path="/products/categories" element={<ModuleRoute module="products"><CategoriesPage /></ModuleRoute>} />
+        <Route path="/stock"           element={<ModuleRoute module="products"><StockPage /></ModuleRoute>} />
+        <Route path="/inventories/:id" element={<ModuleRoute module="products"><InventoryDetailPage /></ModuleRoute>} />
+        <Route path="/products"        element={<Navigate to="/stock?tab=produits" replace />} />
+        <Route path="/products/categories" element={<Navigate to="/stock?tab=categories" replace />} />
         <Route path="/products/trash"  element={<ModuleRoute module="products"><TrashedProductsPage /></ModuleRoute>} />
         <Route path="/products/:id"    element={<ModuleRoute module="products"><ProductDetailPage /></ModuleRoute>} />
-        <Route path="/customers"       element={<ModuleRoute module="customers"><CustomersPage /></ModuleRoute>} />
+        <Route path="/crm"             element={<CrmPage />} />
+        <Route path="/customers"       element={<Navigate to="/crm?tab=clients" replace />} />
         <Route path="/customers/debtors" element={<ModuleRoute module="customers"><DebtorsPage /></ModuleRoute>} />
         <Route path="/customers/:id"   element={<ModuleRoute module="customers"><CustomerDetailPage /></ModuleRoute>} />
-        <Route path="/suppliers"       element={<ModuleRoute module="suppliers"><SuppliersPage /></ModuleRoute>} />
+        <Route path="/approvisionnement" element={<SupplyPage />} />
+        <Route path="/suppliers"       element={<Navigate to="/approvisionnement?tab=fournisseurs" replace />} />
         <Route path="/suppliers/:id"   element={<ModuleRoute module="suppliers"><SupplierDetailPage /></ModuleRoute>} />
-        <Route path="/purchase-orders"     element={<ModuleRoute module="purchase-orders"><PurchaseOrdersPage /></ModuleRoute>} />
+        <Route path="/purchase-orders"     element={<Navigate to="/approvisionnement?tab=commandes" replace />} />
         <Route path="/purchase-orders/:id" element={<ModuleRoute module="purchase-orders"><PurchaseOrderDetailPage /></ModuleRoute>} />
         <Route path="/expenses"        element={<ModuleRoute module="expenses"><ExpensesPage /></ModuleRoute>} />
         <Route path="/pos"             element={<ModuleRoute module="pos"><POSPage /></ModuleRoute>} />
-        <Route path="/orders"          element={<ModuleRoute module="orders"><OrdersPage /></ModuleRoute>} />
+        <Route path="/orders"          element={<Navigate to="/crm?tab=ventes" replace />} />
         <Route path="/reports"         element={<ModuleRoute module="reports"><ReportsPage /></ModuleRoute>} />
         <Route path="/settings"        element={<ModuleRoute module="settings"><SettingsPage /></ModuleRoute>} />
         <Route path="/subscription"    element={<SubscriptionPage />} />

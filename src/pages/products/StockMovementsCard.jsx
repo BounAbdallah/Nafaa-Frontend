@@ -10,6 +10,7 @@ const fmtDateTime = (d) => new Date(d).toLocaleString('fr-FR', { day: '2-digit',
 // Lien vers le document à l'origine du mouvement
 const sourceLink = (m) => {
   if (m.source_type === 'Production' && m.source_id) return `/production/${m.source_id}`
+  if (m.source_type === 'Inventory' && m.source_id) return `/inventories/${m.source_id}`
   if (m.source_type === 'PurchaseOrder' && m.source_id) return `/purchase-orders/${m.source_id}`
   return null
 }

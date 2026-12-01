@@ -2,6 +2,7 @@ import api from './api'
 
 export const orderService = {
   getAll: (params) => api.get('/orders', { params }),
+  getDays: (params) => api.get('/orders/days', { params }),
   getById: (id) => api.get(`/orders/${id}`),
   create: (data) => api.post('/orders', data),
   remove: (id) => api.delete(`/orders/${id}`),

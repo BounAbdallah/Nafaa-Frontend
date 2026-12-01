@@ -4,7 +4,7 @@ import { useAuthStore } from '@/store/authStore'
 import { orderService } from '@/services/orderService'
 import toast from 'react-hot-toast'
 import {
-  Search, Filter, Eye, Download, Trash2,
+  Search, Filter, Eye, Download, Trash2, ChevronDown,
   RefreshCw, ChevronLeft, ChevronRight,
   ShoppingBag, Calendar, User, CreditCard,
   CheckCircle2, Clock, XCircle, Info, Plus, X, Share2, Printer,
@@ -14,10 +14,22 @@ import { cn } from '@/utils/cn'
 import DateRangePicker from '@/components/ui/DateRangePicker'
 import { useCurrency } from '@/utils/currency'
 
+// Clé de jour locale (YYYY-MM-DD) et libellé lisible pour regrouper les ventes
+const dayKey = (d) => new Date(d).toLocaleDateString('fr-CA')
+const fmtTime = (d) => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+function dayLabel(key) {
+  const today = dayKey(new Date())
+  const yesterday = dayKey(new Date(Date.now() - 86400000))
+  if (key === today) return "Aujourd'hui"
+  if (key === yesterday) return 'Hier'
+  const label = new Date(`${key}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
 export default function OrdersPage() {
   const { can }  = useAuthStore()
   const { format: fmt, symbol } = useCurrency()
-  const [orders, setOrders]   = useState([])
+  const [days, setDays]       = useState([])
   const [meta, setMeta]       = useState(null)
   const [loading, setLoading] = useState(true)
   const [page, setPage]       = useState(1)
@@ -25,28 +37,64 @@ export default function OrdersPage() {
   const [selectedOrder, setSelectedOrder] = useState(null)
   const [showModal, setShowModal]         = useState(false)
   const [range, setRange]                 = useState({ start: '', end: '' })
+  const [expanded, setExpanded]           = useState({})  // { 'YYYY-MM-DD': true }
+  const [dayOrders, setDayOrders]         = useState({})  // { 'YYYY-MM-DD': { orders, page, lastPage, total, loading } }
+
+  // Ventes d'un jour, chargées à l'ouverture (page > 1 = « voir plus »)
+  const loadDay = useCallback(async (date, dayPage = 1) => {
+    setDayOrders(prev => ({ ...prev, [date]: { ...(prev[date] || { orders: [] }), loading: true } }))
+    try {
+      const res = await orderService.getAll({ search, start_date: date, end_date: date, per_page: 50, page: dayPage })
+      const fetched = res.data.orders || []
+      setDayOrders(prev => ({
+        ...prev,
+        [date]: {
+          orders:   dayPage === 1 ? fetched : [...(prev[date]?.orders || []), ...fetched],
+          page:     res.data.meta?.current_page || dayPage,
+          lastPage: res.data.meta?.last_page || 1,
+          total:    res.data.meta?.total || fetched.length,
+          loading:  false,
+        },
+      }))
+    } catch {
+      toast.error('Erreur lors du chargement des ventes du jour')
+      setDayOrders(prev => ({ ...prev, [date]: { ...(prev[date] || { orders: [] }), loading: false } }))
+    }
+  }, [search])
 
   const fetchOrders = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await orderService.getAll({
+      const res = await orderService.getDays({
         page,
         search,
-        per_page: 15,
+        per_page: 10,
         start_date: range.start,
         end_date:   range.end,
       })
-      setOrders(res.data.orders || [])
+      const list = res.data.days || []
+      setDays(list)
       setMeta(res.data.meta || null)
+      setDayOrders({})
+      // Première page : le jour le plus récent est ouvert par défaut
+      const open = page === 1 && list[0] ? { [list[0].date]: true } : {}
+      setExpanded(open)
+      Object.keys(open).forEach(d => loadDay(d))
     } catch (err) {
       console.error('Orders Fetch Error:', err.response?.data)
-      toast.error('Erreur lors de la récupération des commandes')
+      toast.error('Erreur lors de la récupération des ventes')
     } finally {
       setLoading(false)
     }
-  }, [page, search, range])
+  }, [page, search, range, loadDay])
 
   useEffect(() => { fetchOrders() }, [fetchOrders])
+
+  const toggleDay = (date) => {
+    const willOpen = !expanded[date]
+    setExpanded(prev => ({ ...prev, [date]: willOpen }))
+    if (willOpen && !dayOrders[date]) loadDay(date)
+  }
 
   useEffect(() => {
     const handleAiAction = (e) => {
@@ -154,7 +202,10 @@ export default function OrdersPage() {
     try {
       await orderService.remove(order.id)
       toast.success('Commande annulée')
-      fetchOrders()
+      // Rafraîchir les totaux des jours sans replier, puis recharger le jour concerné
+      const res = await orderService.getDays({ page, search, per_page: 10, start_date: range.start, end_date: range.end })
+      setDays(res.data.days || [])
+      loadDay(dayKey(order.created_at))
       window.dispatchEvent(new CustomEvent('qiwam:data-changed'))
     } catch {
       toast.error('Erreur lors de l\'annulation')
@@ -175,6 +226,146 @@ export default function OrdersPage() {
     )
   }
 
+  const renderDesktopRow = (order) => (
+        <tr
+          key={order.id}
+          className="hover:bg-muted-50/50 transition-colors group cursor-pointer"
+          onClick={() => handleShowDetails(order.id)}
+        >
+          <td className="py-3 px-4 sm:px-6">
+            <div className="flex flex-col">
+              <span className="text-sm font-sans font-bold text-navy">{order.reference}</span>
+              <span className="text-[10px] text-muted-500 font-mono">#{order.id}</span>
+            </div>
+          </td>
+          <td className="py-3 px-4 sm:px-6 hidden sm:table-cell">
+            <div className="flex items-center gap-1.5 text-sm text-muted-600">
+              <Clock size={13} className="text-muted-400 shrink-0" />
+              {fmtTime(order.created_at)}
+            </div>
+          </td>
+          <td className="py-3 px-4 sm:px-6 hidden md:table-cell">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-full bg-primary-50 flex items-center justify-center text-primary-600 text-[10px] font-bold shrink-0">
+                {order.customer?.name?.[0] || 'P'}
+              </div>
+              <div className="flex flex-col min-w-0">
+                <span className="text-sm font-sans text-navy truncate max-w-[120px]">{order.customer?.name || 'Client de passage'}</span>
+                <span className="text-[10px] text-muted-400">Par: {order.user?.name}</span>
+              </div>
+            </div>
+          </td>
+          <td className="py-3 px-4 sm:px-6">
+            <span className="text-sm font-display font-black text-navy whitespace-nowrap">{fmt(order.total_amount)}</span>
+          </td>
+          <td className="py-3 px-4 sm:px-6 hidden lg:table-cell">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-600 capitalize">{order.payment_method?.replace('_', ' ') || '—'}</span>
+              {order.payment_status === 'paid'
+                ? <CheckCircle2 size={13} className="text-success" />
+                : <Clock size={13} className="text-orange-500" />
+              }
+            </div>
+          </td>
+          <td className="py-3 px-4 sm:px-6">{getStatusBadge(order.status)}</td>
+          <td className="py-3 px-4 sm:px-6 text-right" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <button
+                onClick={() => handleShowDetails(order.id)}
+                className="p-1.5 text-muted-500 hover:text-primary-500 hover:bg-primary-50 rounded-btn transition-all"
+                title="Voir détails"
+              >
+                <Eye size={15} />
+              </button>
+              <button
+                onClick={(e) => handleDownload(order, e)}
+                className="p-1.5 text-muted-500 hover:text-primary-500 hover:bg-primary-50 rounded-btn transition-all"
+                title="Télécharger facture"
+              >
+                <Download size={15} />
+              </button>
+              <button
+                onClick={(e) => handleShare(order, e)}
+                className="p-1.5 text-muted-500 hover:text-green-600 hover:bg-green-50 rounded-btn transition-all"
+                title="Partager facture"
+              >
+                <Share2 size={15} />
+              </button>
+              {order.status !== 'cancelled' && can('orders', 'delete') && (
+                <button
+                  onClick={(e) => handleDelete(order, e)}
+                  className="p-1.5 text-muted-400 hover:text-danger hover:bg-red-50 rounded-btn transition-all"
+                  title="Annuler"
+                >
+                  <Trash2 size={15} />
+                </button>
+              )}
+            </div>
+          </td>
+        </tr>
+  )
+
+  const renderMobileCard = (order) => (
+      <button
+        key={order.id}
+        onClick={() => handleShowDetails(order.id)}
+        className="w-full text-left px-4 py-3.5 hover:bg-muted-50 transition-colors active:bg-muted-100"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-sm font-bold text-navy">{order.reference}</span>
+              {getStatusBadge(order.status)}
+            </div>
+            <div className="flex items-center gap-3 text-[11px] text-muted-500">
+              <span className="flex items-center gap-1">
+                <Clock size={11} />
+                {fmtTime(order.created_at)}
+              </span>
+              <span className="flex items-center gap-1">
+                <User size={11} />
+                {order.customer?.name || 'Passage'}
+              </span>
+            </div>
+          </div>
+          <div className="shrink-0 text-right">
+            <p className="text-sm font-display font-black text-navy">{fmt(order.total_amount)}</p>
+            <p className="text-[10px] text-muted-400 mt-0.5 capitalize">{order.payment_method?.replace('_', ' ') || '—'}</p>
+          </div>
+        </div>
+
+        {/* Mobile actions */}
+        <div className="flex items-center gap-2 mt-2.5 pt-2.5 border-t border-muted-100" onClick={(e) => e.stopPropagation()}>
+          <button
+            onClick={(e) => { e.stopPropagation(); handleShowDetails(order.id) }}
+            className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-btn border border-muted-200 text-xs text-muted-600 hover:border-primary-300 hover:text-primary-600 transition-colors"
+          >
+            <Eye size={13} /> Détails
+          </button>
+          <button
+            onClick={(e) => handleDownload(order, e)}
+            className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-btn border border-muted-200 text-xs text-muted-600 hover:border-primary-300 hover:text-primary-600 transition-colors"
+          >
+            <Download size={13} /> Facture
+          </button>
+          <button
+            onClick={(e) => handleShare(order, e)}
+            className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-btn border border-muted-200 text-xs text-muted-600 hover:border-green-300 hover:text-green-600 transition-colors"
+          >
+            <Share2 size={13} /> Partager
+          </button>
+          {order.status !== 'cancelled' && can('orders', 'delete') && (
+            <button
+              onClick={(e) => handleDelete(order, e)}
+              className="px-3 flex items-center justify-center gap-1.5 py-1.5 rounded-btn border border-red-200 text-xs text-danger hover:bg-red-50 transition-colors"
+            >
+              <Trash2 size={13} />
+            </button>
+          )}
+        </div>
+      </button>
+  )
+
   return (
     <div className="space-y-4 sm:space-y-6">
       {/* ── Header ── */}
@@ -184,7 +375,7 @@ export default function OrdersPage() {
           <p className="text-muted-500 text-sm hidden sm:block">Suivez et gérez toutes les transactions de votre boutique.</p>
         </div>
         <div className="flex items-center gap-2 sm:gap-3">
-          <Link to="/pos" className="btn-primary flex items-center gap-2 text-sm sm:text-base h-9 sm:h-10 px-3 sm:px-4">
+          <Link to="/crm?tab=nouvelle-vente" className="btn-primary flex items-center gap-2 text-sm sm:text-base h-9 sm:h-10 px-3 sm:px-4">
             <Plus size={16} />
             <span>Nouvelle Vente</span>
           </Link>
@@ -223,197 +414,92 @@ export default function OrdersPage() {
           </div>
         </div>
 
-        {/* ── Desktop table (sm+) ── */}
-        <div className="hidden sm:block overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-muted-50 text-[11px] uppercase tracking-wider font-bold text-muted-600 border-b border-muted-300">
-                <th className="py-3 px-4 sm:px-6">Référence</th>
-                <th className="py-3 px-4 sm:px-6 hidden sm:table-cell">Date</th>
-                <th className="py-3 px-4 sm:px-6 hidden md:table-cell">Client</th>
-                <th className="py-3 px-4 sm:px-6">Total</th>
-                <th className="py-3 px-4 sm:px-6 hidden lg:table-cell">Paiement</th>
-                <th className="py-3 px-4 sm:px-6">Statut</th>
-                <th className="py-3 px-4 sm:px-6 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-muted-200">
-              {loading ? (
-                [...Array(5)].map((_, i) => (
-                  <tr key={i} className="animate-pulse">
-                    <td colSpan="7" className="py-6 px-6">
-                      <div className="h-4 bg-muted-100 rounded w-full" />
-                    </td>
-                  </tr>
-                ))
-              ) : orders.length === 0 ? (
-                <tr>
-                  <td colSpan="7" className="py-20 text-center">
-                    <div className="flex flex-col items-center opacity-40">
-                      <ShoppingBag size={40} className="mb-3" />
-                      <p className="font-sans text-sm">Aucune commande trouvée</p>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                orders.map(order => (
-                  <tr
-                    key={order.id}
-                    className="hover:bg-muted-50/50 transition-colors group cursor-pointer"
-                    onClick={() => handleShowDetails(order.id)}
-                  >
-                    <td className="py-3 px-4 sm:px-6">
-                      <div className="flex flex-col">
-                        <span className="text-sm font-sans font-bold text-navy">{order.reference}</span>
-                        <span className="text-[10px] text-muted-500 font-mono">#{order.id}</span>
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 sm:px-6 hidden sm:table-cell">
-                      <div className="flex items-center gap-1.5 text-sm text-muted-600">
-                        <Calendar size={13} className="text-muted-400 shrink-0" />
-                        {new Date(order.created_at).toLocaleDateString('fr-FR')}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 sm:px-6 hidden md:table-cell">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-full bg-primary-50 flex items-center justify-center text-primary-600 text-[10px] font-bold shrink-0">
-                          {order.customer?.name?.[0] || 'P'}
-                        </div>
-                        <div className="flex flex-col min-w-0">
-                          <span className="text-sm font-sans text-navy truncate max-w-[120px]">{order.customer?.name || 'Client de passage'}</span>
-                          <span className="text-[10px] text-muted-400">Par: {order.user?.name}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 sm:px-6">
-                      <span className="text-sm font-display font-black text-navy whitespace-nowrap">{fmt(order.total_amount)}</span>
-                    </td>
-                    <td className="py-3 px-4 sm:px-6 hidden lg:table-cell">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs text-muted-600 capitalize">{order.payment_method?.replace('_', ' ') || '—'}</span>
-                        {order.payment_status === 'paid'
-                          ? <CheckCircle2 size={13} className="text-success" />
-                          : <Clock size={13} className="text-orange-500" />
-                        }
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 sm:px-6">{getStatusBadge(order.status)}</td>
-                    <td className="py-3 px-4 sm:px-6 text-right" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button
-                          onClick={() => handleShowDetails(order.id)}
-                          className="p-1.5 text-muted-500 hover:text-primary-500 hover:bg-primary-50 rounded-btn transition-all"
-                          title="Voir détails"
-                        >
-                          <Eye size={15} />
-                        </button>
-                        <button
-                          onClick={(e) => handleDownload(order, e)}
-                          className="p-1.5 text-muted-500 hover:text-primary-500 hover:bg-primary-50 rounded-btn transition-all"
-                          title="Télécharger facture"
-                        >
-                          <Download size={15} />
-                        </button>
-                        <button
-                          onClick={(e) => handleShare(order, e)}
-                          className="p-1.5 text-muted-500 hover:text-green-600 hover:bg-green-50 rounded-btn transition-all"
-                          title="Partager facture"
-                        >
-                          <Share2 size={15} />
-                        </button>
-                        {order.status !== 'cancelled' && can('orders', 'delete') && (
-                          <button
-                            onClick={(e) => handleDelete(order, e)}
-                            className="p-1.5 text-muted-400 hover:text-danger hover:bg-red-50 rounded-btn transition-all"
-                            title="Annuler"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* ── Mobile card list (xs only) ── */}
-        <div className="sm:hidden divide-y divide-muted-200">
+        {/* ── Ventes regroupées par jour (pliable) ── */}
+        <div className="divide-y divide-muted-200">
           {loading ? (
             [...Array(4)].map((_, i) => (
-              <div key={i} className="p-4 animate-pulse space-y-2">
-                <div className="h-3.5 bg-muted-100 rounded w-2/3" />
-                <div className="h-3 bg-muted-100 rounded w-1/3" />
-              </div>
+              <div key={i} className="p-4 animate-pulse"><div className="h-4 bg-muted-100 rounded w-1/2" /></div>
             ))
-          ) : orders.length === 0 ? (
-            <div className="py-16 flex flex-col items-center opacity-40">
-              <ShoppingBag size={36} className="mb-3" />
-              <p className="font-sans text-sm">Aucune commande trouvée</p>
+          ) : days.length === 0 ? (
+            <div className="py-16 sm:py-20 flex flex-col items-center opacity-40">
+              <ShoppingBag size={40} className="mb-3" />
+              <p className="font-sans text-sm">Aucune vente trouvée</p>
             </div>
           ) : (
-            orders.map(order => (
-              <button
-                key={order.id}
-                onClick={() => handleShowDetails(order.id)}
-                className="w-full text-left px-4 py-3.5 hover:bg-muted-50 transition-colors active:bg-muted-100"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-sm font-bold text-navy">{order.reference}</span>
-                      {getStatusBadge(order.status)}
-                    </div>
-                    <div className="flex items-center gap-3 text-[11px] text-muted-500">
-                      <span className="flex items-center gap-1">
-                        <Calendar size={11} />
-                        {new Date(order.created_at).toLocaleDateString('fr-FR')}
+            days.map(day => {
+              const isOpen = !!expanded[day.date]
+              const detail = dayOrders[day.date]
+              return (
+                <div key={day.date}>
+                  <button
+                    onClick={() => toggleDay(day.date)}
+                    className={cn(
+                      'w-full flex items-center justify-between gap-3 px-4 sm:px-6 py-3 text-left transition-colors',
+                      isOpen ? 'bg-primary-50/60' : 'hover:bg-muted-50'
+                    )}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <ChevronDown size={16} className={cn('shrink-0 text-muted-400 transition-transform', !isOpen && '-rotate-90')} />
+                      <Calendar size={14} className="shrink-0 text-primary-500" />
+                      <span className="text-sm font-display font-bold text-navy truncate">{dayLabel(day.date)}</span>
+                    </span>
+                    <span className="flex items-center gap-2 sm:gap-4 shrink-0">
+                      <span className="text-[11px] sm:text-xs text-muted-500">
+                        {day.sales_count} vente{day.sales_count > 1 ? 's' : ''}
+                        {day.cancelled_count > 0 && <span className="text-danger"> · {day.cancelled_count} annulée{day.cancelled_count > 1 ? 's' : ''}</span>}
                       </span>
-                      <span className="flex items-center gap-1">
-                        <User size={11} />
-                        {order.customer?.name || 'Passage'}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="text-sm font-display font-black text-navy">{fmt(order.total_amount)}</p>
-                    <p className="text-[10px] text-muted-400 mt-0.5 capitalize">{order.payment_method?.replace('_', ' ') || '—'}</p>
-                  </div>
-                </div>
+                      <span className="text-sm font-display font-black text-navy">{fmt(day.total_amount)}</span>
+                    </span>
+                  </button>
 
-                {/* Mobile actions */}
-                <div className="flex items-center gap-2 mt-2.5 pt-2.5 border-t border-muted-100" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); handleShowDetails(order.id) }}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-btn border border-muted-200 text-xs text-muted-600 hover:border-primary-300 hover:text-primary-600 transition-colors"
-                  >
-                    <Eye size={13} /> Détails
-                  </button>
-                  <button
-                    onClick={(e) => handleDownload(order, e)}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-btn border border-muted-200 text-xs text-muted-600 hover:border-primary-300 hover:text-primary-600 transition-colors"
-                  >
-                    <Download size={13} /> Facture
-                  </button>
-                  <button
-                    onClick={(e) => handleShare(order, e)}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-btn border border-muted-200 text-xs text-muted-600 hover:border-green-300 hover:text-green-600 transition-colors"
-                  >
-                    <Share2 size={13} /> Partager
-                  </button>
-                  {order.status !== 'cancelled' && can('orders', 'delete') && (
-                    <button
-                      onClick={(e) => handleDelete(order, e)}
-                      className="px-3 flex items-center justify-center gap-1.5 py-1.5 rounded-btn border border-red-200 text-xs text-danger hover:bg-red-50 transition-colors"
-                    >
-                      <Trash2 size={13} />
-                    </button>
+                  {isOpen && (
+                    <div className="border-t border-muted-200">
+                      {!detail || (detail.loading && detail.orders.length === 0) ? (
+                        <div className="flex justify-center py-6"><RefreshCw size={18} className="animate-spin text-muted-300" /></div>
+                      ) : (
+                        <>
+                          {/* Desktop (sm+) */}
+                          <div className="hidden sm:block overflow-x-auto">
+                            <table className="w-full text-left border-collapse">
+                              <thead>
+                                <tr className="bg-muted-50 text-[11px] uppercase tracking-wider font-bold text-muted-600 border-b border-muted-200">
+                                  <th className="py-2.5 px-4 sm:px-6">Référence</th>
+                                  <th className="py-2.5 px-4 sm:px-6 hidden sm:table-cell">Heure</th>
+                                  <th className="py-2.5 px-4 sm:px-6 hidden md:table-cell">Client</th>
+                                  <th className="py-2.5 px-4 sm:px-6">Total</th>
+                                  <th className="py-2.5 px-4 sm:px-6 hidden lg:table-cell">Paiement</th>
+                                  <th className="py-2.5 px-4 sm:px-6">Statut</th>
+                                  <th className="py-2.5 px-4 sm:px-6 text-right">Actions</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-muted-200">
+                                {detail.orders.map(order => renderDesktopRow(order))}
+                              </tbody>
+                            </table>
+                          </div>
+                          {/* Mobile */}
+                          <div className="sm:hidden divide-y divide-muted-200">
+                            {detail.orders.map(order => renderMobileCard(order))}
+                          </div>
+                          {detail.page < detail.lastPage && (
+                            <div className="p-3 flex justify-center border-t border-muted-100">
+                              <button
+                                onClick={() => loadDay(day.date, detail.page + 1)}
+                                disabled={detail.loading}
+                                className="btn-secondary text-xs py-1.5 px-4 flex items-center gap-2"
+                              >
+                                {detail.loading && <RefreshCw size={13} className="animate-spin" />}
+                                Voir plus de ventes ({detail.total - detail.orders.length} restantes)
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
                   )}
                 </div>
-              </button>
-            ))
+              )
+            })
           )}
         </div>
 
@@ -421,10 +507,10 @@ export default function OrdersPage() {
         {meta && meta.last_page > 1 && (
           <div className="p-3 sm:p-4 border-t border-muted-300 bg-muted-50/50 flex items-center justify-between gap-2">
             <span className="text-xs text-muted-500 hidden sm:block">
-              {orders.length} sur {meta.total} commandes
+              {meta.total} jour{meta.total > 1 ? 's' : ''} de ventes
             </span>
             <span className="text-xs text-muted-500 sm:hidden">
-              {meta.total} commandes
+              {meta.total} jours
             </span>
             <div className="flex items-center gap-2">
               <button
