@@ -6,9 +6,10 @@ import { useAuthStore } from '@/store/authStore'
 import { inventoryService } from '@/services/inventoryService'
 import { categoryService } from '@/services/categoryService'
 import { InventoryStatus, fmtDate } from './inventoryUi'
+import StockValuationPanel from './StockValuationPanel'
 
 export default function InventoriesPage() {
-  const { can } = useAuthStore()
+  const { can, isAdmin } = useAuthStore()
   const navigate = useNavigate()
   const [list, setList] = useState([])
   const [meta, setMeta] = useState(null)
@@ -52,6 +53,8 @@ export default function InventoriesPage() {
           )
         )}
       </div>
+
+      {isAdmin() && <StockValuationPanel />}
 
       <div className="bg-surface rounded-card shadow-card border border-muted-300 overflow-hidden">
         {loading ? (

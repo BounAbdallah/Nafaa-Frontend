@@ -7,7 +7,7 @@ import toast from 'react-hot-toast'
 import {
   Plus, Search, Package, Zap, Edit2, Trash2,
   ChevronLeft, ChevronRight, AlertTriangle,
-  TrendingUp, RefreshCw,
+  TrendingUp, RefreshCw, X,
 } from 'lucide-react'
 import { cn } from '@/utils/cn'
 import ProductModal from './ProductModal'
@@ -23,6 +23,7 @@ export default function ProductsPage() {
   const [loading, setLoading]   = useState(true)
   const [search, setSearch]     = useState('')
   const [typeFilter, setType]   = useState('')
+  const [lowStockOnly, setLowStockOnly] = useState(false) // filtre « Stock bas »
   const [page, setPage]         = useState(1)
   const [modal, setModal]       = useState(null)
 
@@ -39,12 +40,13 @@ export default function ProductsPage() {
       if (search)     params.search = search
       if (typeFilter) params.type   = typeFilter
       else            params.exclude_type = 'material'
+      if (lowStockOnly) params.low_stock = 1
       const r = await productService.getAll(params)
       setProducts(r.data.products)
       setPageMeta(r.data.meta)
     } catch { toast.error('Impossible de charger les produits.') }
     finally  { setLoading(false) }
-  }, [page, search, typeFilter])
+  }, [page, search, typeFilter, lowStockOnly])
 
   useEffect(() => { fetchProducts() }, [fetchProducts])
 
@@ -71,7 +73,7 @@ export default function ProductsPage() {
 
   const stats = {
     total:    pageMeta?.total ?? 0,
-    lowStock: products.filter(p => p.is_low_stock).length,
+    lowStock: pageMeta?.low_stock_count ?? products.filter(p => p.is_low_stock).length,
     active:   products.filter(p => p.is_active).length,
   }
 
@@ -128,11 +130,24 @@ export default function ProductsPage() {
       {pageMeta && (
         <div className="grid grid-cols-3 gap-2 sm:gap-4">
           {[
-            { label: 'Total',     value: pageMeta.total, icon: Package,       color: 'text-primary-500 bg-primary-50' },
-            { label: 'Stock bas', value: stats.lowStock,  icon: AlertTriangle, color: 'text-warning bg-amber-50' },
+            { label: 'Total',     value: pageMeta.total, icon: Package,       color: 'text-primary-500 bg-primary-50',
+              onClick: lowStockOnly ? () => { setLowStockOnly(false); setPage(1) } : null },
+            { label: 'Stock bas', value: stats.lowStock,  icon: AlertTriangle, color: 'text-warning bg-amber-50',
+              onClick: () => { setLowStockOnly(v => !v); setPage(1) }, active: lowStockOnly },
             { label: 'Actifs',    value: stats.active,    icon: TrendingUp,    color: 'text-success bg-green-50' },
-          ].map(s => (
-            <div key={s.label} className="card p-3 sm:p-4 flex items-center gap-2 sm:gap-3">
+          ].map(s => {
+            const Tag = s.onClick ? 'button' : 'div'
+            return (
+            <Tag
+              key={s.label}
+              onClick={s.onClick ?? undefined}
+              title={s.label === 'Stock bas' ? (s.active ? 'Afficher tous les produits' : 'Afficher uniquement les produits en stock bas') : undefined}
+              className={cn(
+                'card p-3 sm:p-4 flex items-center gap-2 sm:gap-3 text-left',
+                s.onClick && 'cursor-pointer hover:border-primary-300 transition-colors',
+                s.active && 'ring-2 ring-amber-400 border-amber-300 bg-amber-50/40'
+              )}
+            >
               <div className={cn('w-8 h-8 sm:w-9 sm:h-9 rounded-card flex items-center justify-center shrink-0', s.color)}>
                 <s.icon size={15} />
               </div>
@@ -140,8 +155,9 @@ export default function ProductsPage() {
                 <p className="text-base sm:text-lg font-display font-bold text-navy">{s.value}</p>
                 <p className="text-[10px] sm:text-xs text-muted-500 font-sans truncate">{s.label}</p>
               </div>
-            </div>
-          ))}
+            </Tag>
+            )
+          })}
         </div>
       )}
 
@@ -156,6 +172,16 @@ export default function ProductsPage() {
             className="input-field pl-9 h-10 text-sm w-full"
           />
         </div>
+        {lowStockOnly && (
+          <div className="mt-3 flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-badge bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-700">
+              <AlertTriangle size={12} /> Produits en stock bas
+              <button onClick={() => { setLowStockOnly(false); setPage(1) }} className="ml-1 hover:text-amber-900" title="Retirer le filtre">
+                <X size={12} />
+              </button>
+            </span>
+          </div>
+        )}
       </div>
 
       {/* ── Table ── */}

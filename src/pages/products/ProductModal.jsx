@@ -6,7 +6,7 @@ import { productService } from '@/services/productService'
 import { categoryService } from '@/services/categoryService'
 import toast from 'react-hot-toast'
 import { useAuthStore } from '@/store/authStore'
-import { Package, Zap, X, Loader2, Image as ImageIcon, Plus, Tag, Check, ScanLine } from 'lucide-react'
+import { Package, Zap, X, Loader2, Image as ImageIcon, Plus, Tag, Check, ScanLine, ChevronDown, SlidersHorizontal } from 'lucide-react'
 import { cn } from '@/utils/cn'
 import { useCurrency } from '@/utils/currency'
 
@@ -43,6 +43,7 @@ export default function ProductModal({ product, meta, onClose, onSaved }) {
   const [newCatSaving, setNewCatSaving] = useState(false)
 
   const [showScanner, setShowScanner]   = useState(false)
+  const [showMore, setShowMore]         = useState(false) // champs avancés repliés par défaut
   const [scanLoading, setScanLoading]   = useState(false)
 
   const {
@@ -55,6 +56,10 @@ export default function ProductModal({ product, meta, onClose, onSaved }) {
       : { type: 'product', unit: 'pièce', is_active: true, stock_alert: 5 },
   })
   const type = watch('type')
+
+  useEffect(() => {
+    if (['sku', 'unit', 'min_price', 'stock_alert', 'description'].some(k => errors[k])) setShowMore(true)
+  }, [errors])
 
   useEffect(() => {
     setCatsLoading(true)
@@ -198,27 +203,6 @@ export default function ProductModal({ product, meta, onClose, onSaved }) {
         <form onSubmit={handleSubmit(onSubmit)} className="overflow-y-auto flex-1">
           <div className="px-5 sm:px-6 py-4 space-y-4">
 
-            {/* Image upload */}
-            <div className="flex justify-center">
-              <div className="relative group">
-                <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-card border-2 border-dashed border-muted-300 flex items-center justify-center overflow-hidden bg-muted-50 group-hover:border-primary-400 transition-colors">
-                  {imagePreview
-                    ? <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" />
-                    : <ImageIcon size={22} className="text-muted-300 group-hover:text-primary-400 transition-colors" />
-                  }
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleImageChange}
-                    className="absolute inset-0 opacity-0 cursor-pointer"
-                  />
-                </div>
-                <div className="absolute -bottom-2 -right-2 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-primary-500 text-white flex items-center justify-center shadow-lg pointer-events-none group-hover:scale-110 transition-transform">
-                  <Plus size={14} />
-                </div>
-              </div>
-            </div>
-
             {/* Scan code-barres → pré-remplissage */}
             <button
               type="button"
@@ -261,14 +245,16 @@ export default function ProductModal({ product, meta, onClose, onSaved }) {
 
             {!isManufacturer && <input type="hidden" {...register('type')} value="product" />}
 
-            {/* Nom + SKU */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="sm:col-span-2">{field('name', 'Nom', { placeholder: 'ex: Tissu Bazin' })}</div>
-              <div>{field('sku', 'SKU', { placeholder: 'ex: TXT-001' })}</div>
+            {/* ── Infos de base ── */}
+            {field('name', 'Nom', { placeholder: 'ex: Tissu Bazin' })}
+
+            <div className="grid grid-cols-2 gap-3">
+              {field('selling_price', `Prix de vente (${symbol})`, { type: 'number', placeholder: '0' })}
+              {field('cost_price',    `Prix d'achat (${symbol})`,  { type: 'number', placeholder: '0' })}
             </div>
 
-            {/* Catégorie + Unité */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className={cn('grid gap-3', (type === 'product' || type === 'material') ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1')}>
+              {(type === 'product' || type === 'material') && field('stock_quantity', 'Stock actuel', { type: 'number', placeholder: '0' })}
 
               {/* Catégorie */}
               <div className="space-y-1.5">
@@ -336,51 +322,85 @@ export default function ProductModal({ product, meta, onClose, onSaved }) {
                   </select>
                 )} />
               </div>
-
-              {/* Unité */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-sans font-semibold text-muted-700 uppercase tracking-wide">Unité</label>
-                <Controller name="unit" control={control} render={({ field }) => (
-                  <select {...field} className={cn('input-field appearance-none', errors.unit && 'border-danger')}>
-                    <option value="">— Choisir —</option>
-                    {(meta?.units ?? []).map(u => <option key={u} value={u}>{u}</option>)}
-                  </select>
-                )} />
-                {errors.unit && <p className="text-xs text-danger">{errors.unit.message}</p>}
-              </div>
             </div>
 
-            {/* Prix vente + Prix minimal + Prix revient */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {field('selling_price', `Prix de vente (${symbol})`, { type: 'number', placeholder: '0' })}
-              {field('min_price',     `Prix minimal (${symbol})`,  { type: 'number', placeholder: '0' })}
-              {field('cost_price',    `Prix de revient (${symbol})`, { type: 'number', placeholder: '0' })}
-            </div>
+            {/* ── Plus d'options ── */}
+            <button
+              type="button"
+              onClick={() => setShowMore(v => !v)}
+              className="w-full flex items-center justify-between py-2.5 px-3 rounded-btn border border-muted-200 text-sm font-semibold text-navy hover:bg-muted-50 transition-colors"
+            >
+              <span className="flex items-center gap-2">
+                <SlidersHorizontal size={15} className="text-muted-400" />
+                {showMore ? "Moins d'options" : "Plus d'options"}
+              </span>
+              <span className="flex items-center gap-2">
+                {!showMore && <span className="text-[11px] font-normal text-muted-400 hidden sm:inline">Photo, code, unité, prix minimal, alerte, description…</span>}
+                <ChevronDown size={16} className={cn('text-muted-400 transition-transform', showMore && 'rotate-180')} />
+              </span>
+            </button>
 
-            {/* Stock */}
-            {(type === 'product' || type === 'material') && (
-              <div className="grid grid-cols-2 gap-3">
-                {field('stock_quantity', 'Stock actuel',    { type: 'number', placeholder: '0' })}
-                {field('stock_alert',    "Seuil d'alerte",  { type: 'number', placeholder: '5' })}
+            {showMore && (
+              <div className="space-y-4 animate-in slide-in-from-top-1 duration-150">
+                {/* Image upload */}
+                <div className="flex justify-center">
+                  <div className="relative group">
+                    <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-card border-2 border-dashed border-muted-300 flex items-center justify-center overflow-hidden bg-muted-50 group-hover:border-primary-400 transition-colors">
+                      {imagePreview
+                        ? <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" />
+                        : <ImageIcon size={22} className="text-muted-300 group-hover:text-primary-400 transition-colors" />
+                      }
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleImageChange}
+                        className="absolute inset-0 opacity-0 cursor-pointer"
+                      />
+                    </div>
+                    <div className="absolute -bottom-2 -right-2 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-primary-500 text-white flex items-center justify-center shadow-lg pointer-events-none group-hover:scale-110 transition-transform">
+                      <Plus size={14} />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {field('sku', 'Code / SKU', { placeholder: 'ex: TXT-001' })}
+                  {/* Unité */}
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-sans font-semibold text-muted-700 uppercase tracking-wide">Unité</label>
+                    <Controller name="unit" control={control} render={({ field }) => (
+                      <select {...field} className={cn('input-field appearance-none', errors.unit && 'border-danger')}>
+                        <option value="">— Choisir —</option>
+                        {(meta?.units ?? []).map(u => <option key={u} value={u}>{u}</option>)}
+                      </select>
+                    )} />
+                    {errors.unit && <p className="text-xs text-danger">{errors.unit.message}</p>}
+                  </div>
+                </div>
+
+                <div className={cn('grid gap-3', (type === 'product' || type === 'material') ? 'grid-cols-2' : 'grid-cols-1')}>
+                  {field('min_price', `Prix minimal (${symbol})`, { type: 'number', placeholder: '0' })}
+                  {(type === 'product' || type === 'material') && field('stock_alert', "Seuil d'alerte", { type: 'number', placeholder: '5' })}
+                </div>
+
+                {/* Description */}
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-sans font-semibold text-muted-700 uppercase tracking-wide">Description</label>
+                  <textarea
+                    {...register('description')}
+                    rows={2}
+                    placeholder="Description optionnelle…"
+                    className="input-field resize-none"
+                  />
+                </div>
+
+                {/* Actif */}
+                <label className="flex items-center gap-2.5 cursor-pointer">
+                  <input type="checkbox" {...register('is_active')} className="w-4 h-4 accent-primary-500 rounded" />
+                  <span className="text-sm font-sans text-navy">Produit actif (visible dans les commandes)</span>
+                </label>
               </div>
             )}
-
-            {/* Description */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-sans font-semibold text-muted-700 uppercase tracking-wide">Description</label>
-              <textarea
-                {...register('description')}
-                rows={2}
-                placeholder="Description optionnelle…"
-                className="input-field resize-none"
-              />
-            </div>
-
-            {/* Actif */}
-            <label className="flex items-center gap-2.5 cursor-pointer">
-              <input type="checkbox" {...register('is_active')} className="w-4 h-4 accent-primary-500 rounded" />
-              <span className="text-sm font-sans text-navy">Produit actif (visible dans les commandes)</span>
-            </label>
           </div>
         </form>
 
