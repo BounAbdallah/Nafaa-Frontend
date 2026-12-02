@@ -31,6 +31,19 @@ export default defineConfig({
     }),
   ],
 
+  build: {
+    rollupOptions: {
+      output: {
+        // Librairies stables dans des fichiers séparés : elles restent en cache
+        // chez l'utilisateur d'un déploiement à l'autre (seul le code de l'app change).
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-dom/client', 'react-router', 'react-router-dom'],
+          'vendor-libs':  ['axios', 'zustand', 'react-hot-toast', 'clsx', 'tailwind-merge'],
+        },
+      },
+    },
+  },
+
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

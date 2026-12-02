@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
@@ -9,7 +9,8 @@ import { inventoryService } from '@/services/inventoryService'
 import { useCurrency } from '@/utils/currency'
 import { confirmDialog } from '@/utils/confirm'
 import { cn } from '@/utils/cn'
-import BarcodeScanner from '@/components/BarcodeScanner'
+// Chargé seulement à l'ouverture du scanner (html5-qrcode ≈ 330 Ko)
+const BarcodeScanner = lazy(() => import('@/components/BarcodeScanner'))
 import { InventoryStatus, fmtDate, fmtQty } from './inventoryUi'
 
 const FILTERS = [
@@ -356,7 +357,11 @@ export default function InventoryDetailPage() {
         </div>
       )}
 
-      {scanning && <BarcodeScanner onScan={handleScan} onClose={() => setScanning(false)} />}
+      {scanning && (
+        <Suspense fallback={null}>
+          <BarcodeScanner onScan={handleScan} onClose={() => setScanning(false)} />
+        </Suspense>
+      )}
     </div>
   )
 }

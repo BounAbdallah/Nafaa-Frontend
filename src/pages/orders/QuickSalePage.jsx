@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, lazy, Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
@@ -11,7 +11,8 @@ import { orderService } from '@/services/orderService'
 import { hasFeature } from '@/utils/modulePermissions'
 import { useCurrency } from '@/utils/currency'
 import { cn } from '@/utils/cn'
-import BarcodeScanner from '@/components/BarcodeScanner'
+// Chargé seulement à l'ouverture du scanner (html5-qrcode ≈ 330 Ko)
+const BarcodeScanner = lazy(() => import('@/components/BarcodeScanner'))
 
 const METHODS = [
   { id: 'cash',         label: 'Espèces' },
@@ -402,7 +403,11 @@ export default function QuickSalePage() {
         </div>
       </div>
 
-      {scanning && <BarcodeScanner onScan={handleScan} onClose={() => setScanning(false)} />}
+      {scanning && (
+        <Suspense fallback={null}>
+          <BarcodeScanner onScan={handleScan} onClose={() => setScanning(false)} />
+        </Suspense>
+      )}
     </div>
   )
 }
