@@ -1,4 +1,5 @@
 import { useAuthStore } from '@/store/authStore'
+import { canAccessModule } from '@/utils/modulePermissions'
 import { useTenantStore } from '@/store/tenantStore'
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
@@ -85,6 +86,9 @@ function StatCard({ title, value, change, icon: Icon, iconBg, iconColor, loading
   if (to) return <Link to={to}>{content}</Link>
   return content
 }
+
+// Module requis pour suivre le lien d'une carte de statistique
+const STAT_LINK_MODULE = { '/orders': 'orders', '/products': 'products', '/customers': 'customers' }
 
 function QuickActionCard({ icon: Icon, label, description, iconBg, iconColor, to }) {
   return (
@@ -219,12 +223,16 @@ export default function Dashboard() {
     ] : []),
   ]
 
+  // Raccourcis : uniquement les modules compris dans l'abonnement
   const quickActions = [
-    { icon: Package,      label: 'Produits',    description: 'Gérez votre catalogue',   iconBg: 'bg-primary-50', iconColor: 'text-primary-500', to: '/products'  },
-    { icon: Users,        label: 'Clients',     description: 'Gérez votre base',        iconBg: 'bg-[#F3E8FF]',  iconColor: 'text-[#7C3AED]',  to: '/customers' },
-    { icon: ShoppingCart, label: 'Caisse POS',  description: 'Encaisser une vente',     iconBg: 'bg-[#E8F5E9]',  iconColor: 'text-success',    to: '/pos'    },
-    { icon: BarChart2,    label: 'Rapports',    description: 'Statistiques détaillées', iconBg: 'bg-[#FEF3CC]',  iconColor: 'text-gold',       to: '/orders'   },
-  ]
+    { icon: Package,      label: 'Produits',    description: 'Gérez votre catalogue',   iconBg: 'bg-primary-50', iconColor: 'text-primary-500', to: '/products',  module: 'products'  },
+    { icon: Users,        label: 'Clients',     description: 'Gérez votre base',        iconBg: 'bg-[#F3E8FF]',  iconColor: 'text-[#7C3AED]',  to: '/customers', module: 'customers' },
+    { icon: ShoppingCart, label: 'Caisse POS',  description: 'Encaisser une vente',     iconBg: 'bg-[#E8F5E9]',  iconColor: 'text-success',    to: '/pos',       module: 'pos'       },
+    { icon: BarChart2,    label: 'Rapports',    description: 'Statistiques détaillées', iconBg: 'bg-[#FEF3CC]',  iconColor: 'text-gold',       to: '/reports',   module: 'reports'   },
+  ].filter(a => canAccessModule(user, a.module))
+
+  // Étape « première vente » : caisse si incluse, sinon formulaire de vente rapide
+  const saleLink = canAccessModule(user, 'pos') ? '/pos' : '/crm?tab=nouvelle-vente'
 
   const hasProducts  = (data?.stats?.total_products ?? 0) > 0
   const hasCustomers = (data?.stats?.total_customers ?? 0) > 0
@@ -281,7 +289,7 @@ export default function Dashboard() {
               ))}
             </div>
             <div className="pt-2">
-              <Link to={!hasProducts ? '/products' : !hasCustomers ? '/customers' : '/pos'}>
+              <Link to={!hasProducts ? '/products' : !hasCustomers ? '/customers' : saleLink}>
                 <Button variant="primary" size="sm" className="h-9 px-5">
                   {!hasProducts ? 'Ajouter mon premier produit' : !hasCustomers ? 'Ajouter mon premier client' : 'Encaisser ma première vente'}
                 </Button>
@@ -293,7 +301,7 @@ export default function Dashboard() {
 
       {/* ── Stats Row ── */}
       <div className={cn("grid grid-cols-2 gap-3 sm:gap-4", isAdmin() ? "lg:grid-cols-4" : "sm:grid-cols-2")}>
-        {stats.map((s) => <StatCard key={s.title} {...s} loading={loading} />)}
+        {stats.map((s) => <StatCard key={s.title} {...s} to={s.to && canAccessModule(user, STAT_LINK_MODULE[s.to]) ? s.to : undefined} loading={loading} />)}
       </div>
 
       {/* ── Main Trend Composed Chart ── */}
@@ -352,7 +360,7 @@ export default function Dashboard() {
       </Card>
 
       {/* ── Quick Actions ── */}
-      <div>
+      {quickActions.length > 0 && <div>
         <h2 className="font-display font-semibold text-[15px] text-navy mb-3 sm:mb-4 flex items-center gap-2">
           <Zap className="w-4 h-4 text-gold" />
           Raccourcis rapides
@@ -360,7 +368,7 @@ export default function Dashboard() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {quickActions.map((a) => <QuickActionCard key={a.label} {...a} />)}
         </div>
-      </div>
+      </div>}
 
       {/* ── Advanced Analysis Row ── */}
       {isAdmin() && (

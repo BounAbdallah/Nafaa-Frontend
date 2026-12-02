@@ -103,42 +103,54 @@ export function getAllowedModules(profileType) {
   return MODULE_PERMISSIONS[profileType] ?? FULL_ACCESS
 }
 
+// Modules de base, toujours présents quel que soit le pack
+const CORE_MODULES = ['dashboard', 'settings']
+
 /**
- * Vérifie si un module est accessible pour un utilisateur donné,
- * en croisant son profil d'activité, les modules activés par le Super Admin,
- * et les permissions granulaires attribuées par l'admin du tenant.
+ * Modules auxquels l'espace a droit (pack ou réglage du Super Admin).
+ * Source : tenant.enabled_modules calculé par l'API (réglage admin > pack).
+ * Sans pack ni réglage : modules du profil, le module Prestateur restant
+ * réservé aux prestataires.
+ */
+export function getTenantModules(tenant) {
+  const explicit = tenant?.enabled_modules ?? tenant?.settings?.enabled_modules
+  if (Array.isArray(explicit)) return explicit
+
+  const profileType = tenant?.profile_type
+  return getAllowedModules(profileType).filter(
+    m => m !== MODULE_IDS.PRESTATEUR || profileType === 'service_provider'
+  )
+}
+
+/**
+ * Vérifie si un module est accessible pour un utilisateur donné.
+ *  1. L'espace doit y avoir droit (profil + pack / activation Super Admin) —
+ *     y compris pour le propriétaire : ce qui n'est pas dans l'abonnement
+ *     n'apparaît pas dans l'interface.
+ *  2. Les employés ont en plus besoin de la permission « view » sur le module.
  */
 export function canAccessModule(user, moduleId) {
   if (!user) return false
 
-  // 1. Les admins ont toujours accès à tout
-  const isAdmin = user.roles?.includes('admin') || user.roles?.includes('super_admin')
-  if (isAdmin) return true
+  // Admins plateforme (hors espace commerçant)
+  if (user.roles?.includes('super_admin')) return true
 
-  const profileType    = user.tenant?.profile_type
-  const enabledModules = user.tenant?.settings?.enabled_modules
+  const isCore = CORE_MODULES.includes(moduleId)
 
-  // 2. Check profile-based permissions (tenant profile_type)
-  const isAllowedByProfile = getAllowedModules(profileType).includes(moduleId)
-  if (!isAllowedByProfile) return false
+  // 1. Droits de l'espace
+  if (!isCore) {
+    const tenant = user.tenant
+    if (!getAllowedModules(tenant?.profile_type).includes(moduleId)) return false
+    if (!getTenantModules(tenant).includes(moduleId)) return false
+  }
 
-  // 3. Check Super Admin overrides (if settings exist)
-  if (enabledModules && !enabledModules.includes(moduleId)) return false
+  // 2. Le propriétaire a tout ce que son espace possède
+  if (user.roles?.includes('admin')) return true
+  if (isCore) return true
 
-  // 4. Check per-employee module_permissions
-  // Modules toujours visibles pour tous les employés
-  const alwaysVisible = ['dashboard', 'settings']
-  if (alwaysVisible.includes(moduleId)) return true
-
-  // Normalise le moduleId (purchase-orders → purchase_orders)
+  // 3. Permissions de l'employé (purchase-orders → purchase_orders)
   const permKey = moduleId.replace(/-/g, '_')
-  const perms   = user.module_permissions ?? {}
-
-  // Si le module n'est pas défini dans les permissions → masquer
-  if (perms[permKey] === undefined) return false
-
-  // N'afficher que si au moins l'action 'view' est accordée
-  return !!(perms[permKey]?.view)
+  return !!user.module_permissions?.[permKey]?.view
 }
 
 /**
@@ -183,4 +195,14 @@ export const PROFILE_META = {
 export function hasFeature(user, key) {
   const features = user?.tenant?.settings?.features
   return Array.isArray(features) && features.includes(key)
+}
+
+/**
+ * Comptabilité : fonctionnalité optionnelle activée sur l'abonnement,
+ * puis réservée au propriétaire ou aux employés qui ont la permission.
+ */
+export function canAccessAccounting(user) {
+  if (!hasFeature(user, 'accounting')) return false
+  if (user?.roles?.includes('admin')) return true
+  return !!user?.module_permissions?.accounting?.view
 }

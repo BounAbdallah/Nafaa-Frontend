@@ -1,6 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useEffect, lazy, Suspense } from 'react'
-import { canAccessModule } from '@/utils/modulePermissions'
+import { canAccessModule, canAccessAccounting } from '@/utils/modulePermissions'
 import { useAuthStore } from '@/store/authStore'
 const LandingPage = lazy(() => import('@/pages/landing/LandingPage'))
 const SignupGuidePage = lazy(() => import('@/pages/landing/SignupGuidePage'))
@@ -129,10 +129,14 @@ function TenantRoute({ children }) {
 }
 
 // ── Garde : doit avoir accès au module ────────────────────────────────────────
-function ModuleRoute({ module, children }) {
+function ModuleRoute({ module, modules, children }) {
   const { user } = useAuthStore()
 
-  if (!canAccessModule(user, module)) {
+  const allowed = module === 'accounting'
+    ? canAccessAccounting(user)
+    : (modules ?? [module]).some(m => canAccessModule(user, m))
+
+  if (!allowed) {
     return <Navigate to="/dashboard" replace />
   }
 
@@ -216,19 +220,19 @@ export default function App() {
         }
       >
         <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/team"      element={<TeamManagement />} />
-        <Route path="/team/:id"  element={<TeamMemberDetailPage />} />
+        <Route path="/team"      element={<ModuleRoute module="team"><TeamManagement /></ModuleRoute>} />
+        <Route path="/team/:id"  element={<ModuleRoute module="team"><TeamMemberDetailPage /></ModuleRoute>} />
         <Route path="/stock"           element={<ModuleRoute module="products"><StockPage /></ModuleRoute>} />
         <Route path="/inventories/:id" element={<ModuleRoute module="products"><InventoryDetailPage /></ModuleRoute>} />
         <Route path="/products"        element={<Navigate to="/stock?tab=produits" replace />} />
         <Route path="/products/categories" element={<Navigate to="/stock?tab=categories" replace />} />
         <Route path="/products/trash"  element={<ModuleRoute module="products"><TrashedProductsPage /></ModuleRoute>} />
         <Route path="/products/:id"    element={<ModuleRoute module="products"><ProductDetailPage /></ModuleRoute>} />
-        <Route path="/crm"             element={<CrmPage />} />
+        <Route path="/crm"             element={<ModuleRoute modules={['orders', 'customers']}><CrmPage /></ModuleRoute>} />
         <Route path="/customers"       element={<Navigate to="/crm?tab=clients" replace />} />
         <Route path="/customers/debtors" element={<ModuleRoute module="customers"><DebtorsPage /></ModuleRoute>} />
         <Route path="/customers/:id"   element={<ModuleRoute module="customers"><CustomerDetailPage /></ModuleRoute>} />
-        <Route path="/approvisionnement" element={<SupplyPage />} />
+        <Route path="/approvisionnement" element={<ModuleRoute modules={['suppliers', 'purchase-orders']}><SupplyPage /></ModuleRoute>} />
         <Route path="/suppliers"       element={<Navigate to="/approvisionnement?tab=fournisseurs" replace />} />
         <Route path="/suppliers/:id"   element={<ModuleRoute module="suppliers"><SupplierDetailPage /></ModuleRoute>} />
         <Route path="/purchase-orders"     element={<Navigate to="/approvisionnement?tab=commandes" replace />} />
@@ -254,17 +258,17 @@ export default function App() {
         <Route path="/accounting/*" element={<ModuleRoute module="accounting"><AccountingPage /></ModuleRoute>} />
 
         {/* ── Prestateur ──────────────────────────────────────────────── */}
-        <Route path="/prestateur"                  element={<PrestateurDashboard />} />
-        <Route path="/prestateur/calendar"         element={<CalendarPage />} />
-        <Route path="/prestateur/quotes"           element={<QuotesPage />} />
-        <Route path="/prestateur/quotes/new"       element={<QuoteEditorPage />} />
-        <Route path="/prestateur/quotes/:id"       element={<QuoteEditorPage />} />
-        <Route path="/prestateur/invoices"         element={<InvoicesPage />} />
-        <Route path="/prestateur/invoices/new"     element={<InvoiceEditorPage />} />
-        <Route path="/prestateur/invoices/:id"     element={<InvoiceEditorPage />} />
-        <Route path="/prestateur/contracts"        element={<ContractsPage />} />
-        <Route path="/prestateur/contracts/new"    element={<ContractEditorPage />} />
-        <Route path="/prestateur/contracts/:id"    element={<ContractEditorPage />} />
+        <Route path="/prestateur"                  element={<ModuleRoute module="prestateur"><PrestateurDashboard /></ModuleRoute>} />
+        <Route path="/prestateur/calendar"         element={<ModuleRoute module="prestateur"><CalendarPage /></ModuleRoute>} />
+        <Route path="/prestateur/quotes"           element={<ModuleRoute module="prestateur"><QuotesPage /></ModuleRoute>} />
+        <Route path="/prestateur/quotes/new"       element={<ModuleRoute module="prestateur"><QuoteEditorPage /></ModuleRoute>} />
+        <Route path="/prestateur/quotes/:id"       element={<ModuleRoute module="prestateur"><QuoteEditorPage /></ModuleRoute>} />
+        <Route path="/prestateur/invoices"         element={<ModuleRoute module="prestateur"><InvoicesPage /></ModuleRoute>} />
+        <Route path="/prestateur/invoices/new"     element={<ModuleRoute module="prestateur"><InvoiceEditorPage /></ModuleRoute>} />
+        <Route path="/prestateur/invoices/:id"     element={<ModuleRoute module="prestateur"><InvoiceEditorPage /></ModuleRoute>} />
+        <Route path="/prestateur/contracts"        element={<ModuleRoute module="prestateur"><ContractsPage /></ModuleRoute>} />
+        <Route path="/prestateur/contracts/new"    element={<ModuleRoute module="prestateur"><ContractEditorPage /></ModuleRoute>} />
+        <Route path="/prestateur/contracts/:id"    element={<ModuleRoute module="prestateur"><ContractEditorPage /></ModuleRoute>} />
       </Route>
 
       {/* ── Portail public ───────────────────────────────────────── */}

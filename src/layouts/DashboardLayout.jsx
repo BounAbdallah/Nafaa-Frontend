@@ -1,5 +1,5 @@
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, lazy, Suspense } from 'react'
 import { useAuthStore } from '@/store/authStore'
 import {
   LayoutDashboard, Package, Users, ShoppingCart,
@@ -12,10 +12,12 @@ import {
 } from 'lucide-react'
 import { cn } from '@/utils/cn'
 import toast from 'react-hot-toast'
-import AiAssistant from '@/components/ai/AiAssistant'
 import Logo from '@/components/ui/Logo'
 import NotificationBell from '@/components/ui/NotificationBell'
-import { canAccessModule, hasFeature, PROFILE_META } from '@/utils/modulePermissions'
+import { canAccessModule, canAccessAccounting, PROFILE_META } from '@/utils/modulePermissions'
+
+// Assistant IA chargé après la page (n'alourdit pas le premier affichage)
+const AiAssistant = lazy(() => import('@/components/ai/AiAssistant'))
 
 // ── Nav standard (tous profils sauf service_provider) ──────────────────────
 const ALL_NAV = [
@@ -165,15 +167,14 @@ export default function DashboardLayout() {
   // Choisir la bonne nav selon le profil
   const baseNav = isServiceProvider ? PRESTATEUR_NAV : ALL_NAV
 
-  const isAdminRole = role === 'admin'
-  const canSeeAccounting = hasFeature(user, 'accounting') &&
-    (isAdminRole || !!user?.module_permissions?.accounting?.view)
+  const canSeeAccounting = canAccessAccounting(user)
 
   const filteredNav = baseNav
     .filter(item => {
+      // Les en-têtes restent ; un groupe vide est retiré plus bas
+      if (item.type === 'header') return true
       // Items gardés par une fonctionnalité (ex: Comptabilité)
       if (item.feature === 'accounting') return canSeeAccounting
-      if (item.type === 'header') return canAccessModule(user, item.module)
       // Item regroupant plusieurs modules (ex: CRM) : visible si au moins un est accessible
       if (item.modules) return item.modules.some(m => canAccessModule(user, m))
       return canAccessModule(user, item.module)
@@ -187,9 +188,8 @@ export default function DashboardLayout() {
 
   filteredNav.forEach(item => {
     if (item.type === 'header') {
-      if (currentGroup.items.length > 0 || currentGroup.label) {
-        groups.push(currentGroup)
-      }
+      // Un en-tête sans aucun item visible (module hors abonnement) n'est pas affiché
+      if (currentGroup.items.length > 0) groups.push(currentGroup)
       currentGroup = { label: item.label, icon: item.icon, items: [] }
     } else {
       currentGroup.items.push(item)
@@ -199,10 +199,11 @@ export default function DashboardLayout() {
 
   // Redirect service_provider away from /dashboard to /prestateur
   useEffect(() => {
-    if (isServiceProvider && location.pathname === '/dashboard') {
+    // Seulement si le module Prestateur est dans l'abonnement (sinon boucle avec la garde de route)
+    if (isServiceProvider && location.pathname === '/dashboard' && canAccessModule(user, 'prestateur')) {
       navigate('/prestateur', { replace: true })
     }
-  }, [isServiceProvider, location.pathname, navigate])
+  }, [isServiceProvider, location.pathname, navigate, user])
 
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
@@ -332,7 +333,7 @@ export default function DashboardLayout() {
       </main>
 
       {/* ── Qiwam assistant — chat + voice assistant (global) ── */}
-      <AiAssistant />
+      <Suspense fallback={null}><AiAssistant /></Suspense>
     </div>
   )
 }
