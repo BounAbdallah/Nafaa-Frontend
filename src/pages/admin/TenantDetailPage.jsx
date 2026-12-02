@@ -91,7 +91,8 @@ export default function TenantDetailPage() {
 
   if (!tenant) return null
 
-  const enabledModules = tenant.settings?.enabled_modules ?? []
+  const enabledModules = tenant.enabled_modules ?? tenant.settings?.enabled_modules ?? []
+  const enabledFeatures = tenant.features ?? tenant.settings?.features ?? []
 
   return (
     <div className="space-y-4 sm:space-y-6 animate-in fade-in duration-300">
@@ -348,9 +349,9 @@ export default function TenantDetailPage() {
                   key={key}
                   label={label}
                   description={desc}
-                  enabled={(tenant.settings?.features ?? []).includes(key)}
+                  enabled={enabledFeatures.includes(key)}
                   onToggle={async (next) => {
-                    const current = tenant.settings?.features ?? []
+                    const current = enabledFeatures
                     const features = next
                       ? [...new Set([...current, key])]
                       : current.filter(f => f !== key)

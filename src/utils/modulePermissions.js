@@ -189,11 +189,11 @@ export const PROFILE_META = {
 
 /**
  * Fonctionnalités optionnelles (au-delà des modules) activées sur l'abonnement.
- * Source : tenant.settings.features — alimenté par le pack et/ou un override admin.
+ * Source : tenant.features calculé par l'API (activation admin > pack).
  * Ex : hasFeature(user, 'credit')
  */
 export function hasFeature(user, key) {
-  const features = user?.tenant?.settings?.features
+  const features = user?.tenant?.features ?? user?.tenant?.settings?.features
   return Array.isArray(features) && features.includes(key)
 }
 

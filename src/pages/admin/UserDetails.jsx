@@ -60,7 +60,8 @@ function ModuleModal({ tenant, pack, onSaveModules, onClose }) {
   const profileModules = MODULE_PERMISSIONS[tenant.profile_type] ?? Object.values(MODULE_IDS)
 
   const [enabledModules, setEnabledModules] = useState(
-    tenant.settings?.enabled_modules
+    tenant.enabled_modules
+      ?? tenant.settings?.enabled_modules
       ?? packModules
       ?? profileModules
   )
@@ -529,7 +530,7 @@ export default function UserDetails() {
                 <div className="px-4 sm:px-6 py-4 bg-white border-t border-muted-100">
                   <p className="text-[10px] uppercase font-bold text-muted-400 tracking-widest mb-3">Modules débloqués pour cet espace</p>
                   <div className="flex flex-wrap gap-2">
-                    {tenant.settings?.enabled_modules?.map(mod => (
+                    {(tenant.enabled_modules ?? tenant.settings?.enabled_modules)?.map(mod => (
                       <span key={mod} className="inline-flex items-center gap-1.5 px-3 py-1 bg-surface border border-muted-200 rounded-badge text-[10px] font-bold text-navy uppercase tracking-wider">
                         <div className="w-1.5 h-1.5 bg-primary-500 rounded-full" />
                         {mod.replace('_', ' ')}

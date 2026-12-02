@@ -1,6 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useEffect, lazy, Suspense } from 'react'
-import { canAccessModule, canAccessAccounting } from '@/utils/modulePermissions'
+import { canAccessModule, canAccessAccounting, hasFeature } from '@/utils/modulePermissions'
 import { useAuthStore } from '@/store/authStore'
 const LandingPage = lazy(() => import('@/pages/landing/LandingPage'))
 const SignupGuidePage = lazy(() => import('@/pages/landing/SignupGuidePage'))
@@ -129,12 +129,13 @@ function TenantRoute({ children }) {
 }
 
 // ── Garde : doit avoir accès au module ────────────────────────────────────────
-function ModuleRoute({ module, modules, children }) {
+function ModuleRoute({ module, modules, feature, children }) {
   const { user } = useAuthStore()
 
-  const allowed = module === 'accounting'
+  const allowed = (module === 'accounting'
     ? canAccessAccounting(user)
-    : (modules ?? [module]).some(m => canAccessModule(user, m))
+    : (modules ?? [module]).some(m => canAccessModule(user, m)))
+    && (!feature || hasFeature(user, feature))
 
   if (!allowed) {
     return <Navigate to="/dashboard" replace />
@@ -230,7 +231,7 @@ export default function App() {
         <Route path="/products/:id"    element={<ModuleRoute module="products"><ProductDetailPage /></ModuleRoute>} />
         <Route path="/crm"             element={<ModuleRoute modules={['orders', 'customers']}><CrmPage /></ModuleRoute>} />
         <Route path="/customers"       element={<Navigate to="/crm?tab=clients" replace />} />
-        <Route path="/customers/debtors" element={<ModuleRoute module="customers"><DebtorsPage /></ModuleRoute>} />
+        <Route path="/customers/debtors" element={<ModuleRoute module="customers" feature="credit"><DebtorsPage /></ModuleRoute>} />
         <Route path="/customers/:id"   element={<ModuleRoute module="customers"><CustomerDetailPage /></ModuleRoute>} />
         <Route path="/approvisionnement" element={<ModuleRoute modules={['suppliers', 'purchase-orders']}><SupplyPage /></ModuleRoute>} />
         <Route path="/suppliers"       element={<Navigate to="/approvisionnement?tab=fournisseurs" replace />} />

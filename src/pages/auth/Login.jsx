@@ -1,3 +1,4 @@
+import { canAccessModule } from '@/utils/modulePermissions'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -36,7 +37,7 @@ export default function Login() {
         navigate('/ambassador')
       } else if (!user.tenant_id) {
         navigate('/onboarding')
-      } else if (user.tenant?.profile_type === 'service_provider') {
+      } else if (user.tenant?.profile_type === 'service_provider' && canAccessModule(user, 'prestateur')) {
         navigate('/prestateur')
       } else {
         navigate('/dashboard')
