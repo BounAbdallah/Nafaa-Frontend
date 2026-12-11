@@ -89,6 +89,9 @@ function ProfileSettings({ user, setUser }) {
     password_confirmation: '',
   })
 
+  // Changer l'email ou le mot de passe exige le mot de passe actuel (exigé aussi par l'API)
+  const emailChanged = formData.email.trim().toLowerCase() !== (user?.email || '').toLowerCase()
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     setLoading(true)
@@ -136,7 +139,11 @@ function ProfileSettings({ user, setUser }) {
 
       <div className="pt-4 border-t border-muted-100">
         <h3 className="text-lg font-display font-bold text-navy mb-2">Sécurité (Optionnel)</h3>
-        <p className="text-sm text-muted-500 mb-4">Laissez ces champs vides si vous ne souhaitez pas modifier votre mot de passe.</p>
+        <p className="text-sm text-muted-500 mb-4">
+          {emailChanged
+            ? 'Pour changer d\'adresse email, confirmez avec votre mot de passe actuel.'
+            : 'Laissez ces champs vides si vous ne souhaitez pas modifier votre mot de passe.'}
+        </p>
 
         <div className="space-y-4">
           <div>
@@ -144,6 +151,7 @@ function ProfileSettings({ user, setUser }) {
             <input
               type="password"
               className="input-field"
+              required={emailChanged || !!formData.password}
               value={formData.current_password}
               onChange={e => setFormData({ ...formData, current_password: e.target.value })}
             />
@@ -182,6 +190,8 @@ function ProfileSettings({ user, setUser }) {
 }
 
 function TenantSettings({ tenant, isAdmin, updateTenant }) {
+  // Le pays fixe le prix du pack : une fois défini, seul le support peut le changer (verrou côté API aussi)
+  const countryLocked = !!tenant?.settings?.country
   const [loading, setLoading] = useState(false)
   const fileInputRef = useRef(null)
 
@@ -350,13 +360,16 @@ function TenantSettings({ tenant, isAdmin, updateTenant }) {
                       currency: found ? found.currency : prev.currency,
                     }))
                   }}
-                  disabled={!isAdmin}
+                  disabled={!isAdmin || countryLocked}
                 >
                   <option value="">— Sélectionner —</option>
                   {COUNTRIES.map(c => (
                     <option key={c.code} value={c.code}>{c.label}</option>
                   ))}
                 </select>
+                {countryLocked && (
+                  <p className="text-xs text-muted-500 mt-1">Le pays ne peut être changé que par le support Qiwam.</p>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-semibold text-navy mb-1.5">Devise</label>
